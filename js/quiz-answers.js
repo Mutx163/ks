@@ -235,8 +235,6 @@ const Answers = {
             isCorrect
         );
 
-        Quiz._markStatsDirty();
-
         Quiz.renderQuestion();
         Quiz.renderFooter();
 

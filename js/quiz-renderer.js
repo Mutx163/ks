@@ -687,7 +687,7 @@ const Renderer = {
                         <i data-lucide="${iconName}"></i>
                     </div>
                     <h3 class="finish-modal-title">${isTimeout ? '考试时间到' : hasUnanswered ? '还有题目未完成' : '全部答完！'}</h3>
-                    <p class="finish-modal-desc">${isTimeout ? '时间已耗尽，请确认结束考试' : hasUnanswered ? `还有 ${unanswered} 题未答，确定要结束吗？` : '确认后查看答题结果'}</p>
+                    <p class="finish-modal-desc">${isTimeout ? '时间已耗尽，请确认结束考试并保存本轮记录' : hasUnanswered ? `还有 ${unanswered} 题未答，结束后会保存本轮已答记录` : '确认后保存本轮记录并查看答题结果'}</p>
                     <div class="finish-modal-stats">
                         <div class="finish-modal-stat">
                             <div class="finish-modal-stat-value">${answered}</div>
@@ -762,10 +762,10 @@ const Renderer = {
         }
 
         Quiz.recordQuestionTime();
-        Storage.clearSession(state.bankId, state.mode);
         state.isFinished = true;
 
-        Quiz._saveAndTrackStats();
+        // 确认结束 = 提交本轮并展示结果：写进度/历史/统计，清掉草稿
+        Quiz.commitRound();
 
         const footer = document.querySelector('.quiz-footer');
         if (footer) footer.style.display = 'none';

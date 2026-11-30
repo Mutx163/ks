@@ -215,27 +215,8 @@ const Core = {
     },
 
     restoreSession() {
-        // 1. 考试模式以外的常规模式下，先从已同步的全局 progress 中恢复答题状态
-        if (
-            state.mode !== 'exam' &&
-            state.mode !== 'wrong' &&
-            state.mode !== 'spaced' &&
-            state.mode !== 'bookmark' &&
-            state.mode !== 'review'
-        ) {
-            const progress = Storage.getBankProgress(state.bankId);
-            if (progress && progress.questions) {
-                for (const [qid, cq] of Object.entries(progress.questions)) {
-                    if (cq && cq.userAnswer !== undefined) {
-                        state.answers[qid] = cq.userAnswer;
-                        state.submitted[qid] = true;
-                        state.showExplanation[qid] = true;
-                    }
-                }
-            }
-        }
-
-        // 2. 尝试从本地保存的 session (草稿) 中恢复
+        // 只恢复本轮的本地草稿，不把历史 quiz_progress 恢复成「已答」：
+        // 进度是累计记录，不是新一轮的起始状态；否则做完的题库永远重开不了。
         const session = Storage.getSession(state.bankId, state.mode);
         if (!session) {
             if (
@@ -244,6 +225,14 @@ const Core = {
                 state.mode === 'shuffle_options'
             ) {
                 state.savedOrderIds = state.questions.map((q) => q.id);
+            }
+            // 新一轮从 0 起算增量，重做才会再次计入排行榜
+            if (
+                state.mode === 'all' ||
+                state.mode === 'random' ||
+                state.mode === 'shuffle_options'
+            ) {
+                Storage.setStatsCursor(state.bankId, { answered: 0, correct: 0, duration: 0 });
             }
             return;
         }
@@ -299,7 +288,7 @@ const Core = {
     },
 
     saveSession(immediate = false) {
-        if (state.isFinished) return Promise.resolve();
+        if (state.isFinished || state.roundFinalized) return Promise.resolve();
 
         const questionOrderIds =
             state.mode === 'random' || state.mode === 'shuffle_options' || state.mode === 'exam'

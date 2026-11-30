@@ -34,7 +34,6 @@ const Nav = {
         state.currentIndex = index;
         state.questionStartTime = Date.now();
         Quiz.saveSession();
-        this._markStatsDirty();
         Quiz.render();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         setTimeout(() => {
@@ -60,15 +59,36 @@ const Nav = {
 
     async saveAndQuit() {
         Quiz.closeFinishModal();
-        Utils.showToast('正在同步进度...', 'info', 2000);
+        Utils.showToast('正在保存本轮记录...', 'info', 2000);
+
+        if (state.autoSaveInterval) clearInterval(state.autoSaveInterval);
+        if (state.timerInterval) {
+            clearInterval(state.timerInterval);
+            state.timerInterval = null;
+        }
+
+        Quiz.recordQuestionTime();
+        state.isFinished = true;
         try {
-            await this._flushStatsNow();
-            await Quiz.saveSession(true);
-            Utils.showToast('进度已安全同步', 'success');
+            await this.commitRound();
+            Utils.showToast('本轮记录已保存', 'success');
         } catch (e) {
-            console.warn('[Quiz] 退出同步异常:', e);
+            console.warn('[Quiz] 保存本轮记录异常:', e);
         }
         setTimeout(() => (window.location.href = 'index.html'), SAVE_AND_QUIT_DELAY_MS);
+    },
+
+    /**
+     * 提交本轮：写逐题进度、答题历史、排行榜统计，并清掉草稿。
+     * 之后重新进入同一题库是全新一轮，历史记录不受影响。
+     */
+    commitRound() {
+        Storage.clearSession(state.bankId, state.mode);
+        state.roundFinalized = true;
+        return Promise.all([
+            Quiz._saveAndTrackStats(),
+            API.pushProgress(Storage.getProgress(), true)
+        ]);
     },
 
     _calculateStats() {
@@ -159,8 +179,9 @@ const Nav = {
         const dA = submittedIds.length - cursor.answered;
         const dC = correctCount - cursor.correct;
         const dD = Math.max(0, duration - cursor.duration);
+        let pushPromise = Promise.resolve(null);
         if (dA > 0 || dC > 0 || dD > 0) {
-            API.pushStats({
+            pushPromise = API.pushStats({
                 bankId: state.bankId,
                 bankName: state.bank.name,
                 answered: dA,
@@ -170,13 +191,16 @@ const Nav = {
                 .then((result) => {
                     if (result) this._setStatsCursor(submittedIds.length, correctCount, duration);
                     else state._statsDirty = true;
+                    return result;
                 })
                 .catch(() => {
                     state._statsDirty = true;
+                    return null;
                 });
         }
 
         state._resultStats = stats;
+        return pushPromise;
     },
 
     renderResult() {
@@ -296,12 +320,10 @@ const Nav = {
         document.getElementById('finish-modal')?.remove();
         Storage.clearSession(state.bankId, state.mode);
 
-        // 如果是常规练习模式，重置该题库的全局进度，并同步云端，防范刷新复活
+        // 重新开始只开新一轮，不动累计进度；新一轮统计从 0 起算
+        state.roundFinalized = false;
         if (state.mode === 'all' || state.mode === 'random' || state.mode === 'shuffle_options') {
-            Storage.resetBankProgress(state.bankId);
-            API.pushProgress(Storage.getProgress(), true).catch((e) => {
-                console.warn('[Quiz] 重置进度同步失败:', e);
-            });
+            Storage.setStatsCursor(state.bankId, { answered: 0, correct: 0, duration: 0 });
         }
 
         state.currentIndex = 0;
@@ -369,7 +391,8 @@ const Nav = {
     },
 
     async goHome() {
-        if (!state.isFinished) {
+        // 已提交过本轮（确认结束/保存退出）就不再写草稿，避免查看解析后返回又复活
+        if (!state.isFinished && !state.roundFinalized) {
             Utils.showToast('正在同步并退出...', 'info', 1500);
             try {
                 await this._flushStatsNow();

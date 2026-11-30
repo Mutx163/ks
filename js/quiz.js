@@ -161,6 +161,9 @@ const Quiz = {
     saveAndQuit() {
         return Nav.saveAndQuit();
     },
+    commitRound() {
+        return Nav.commitRound();
+    },
     restart() {
         return Nav.restart();
     },

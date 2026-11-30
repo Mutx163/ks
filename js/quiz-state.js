@@ -19,6 +19,8 @@ const state = {
     submitted: {},
     showExplanation: {},
     isFinished: false,
+    // 本轮是否已提交（确认结束/保存退出后为 true），防止查看解析等操作把草稿重新写回去
+    roundFinalized: false,
     startTime: null,
     questionStartTime: null,
     questionTimes: {},
