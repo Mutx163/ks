@@ -14,6 +14,12 @@ import Bootstrap from './bootstrap.js';
 const bankEtags = new Map(); // bankId -> ETag
 const fullBankCache = new Map(); // bankId -> 归一化后的整库数据（含 questions）
 
+// 并发去重：同一个 bankId 的请求只发一次，后来者共享同一个 Promise。
+// 线上出现过分析页一次并发拉 3 轮、12 个 /api/bank/* 全量下载（传输 343KB），
+// 以前被 5 分钟 HTTP 缓存遮住，改成 no-store 后原形毕露。
+const inflightBanks = new Map(); // bankId -> Promise
+let inflightAllBanks = null; // 无参数 loadAllBanks 的 in-flight Promise
+
 const BankLoader = {
     /**
      * 从云端获取题库列表（不含题目详情）
@@ -56,13 +62,33 @@ const BankLoader = {
     },
 
     /**
-     * 从云端加载单个题库完整数据。
+     * 从云端加载单个题库完整数据（并发去重入口）。
+     * 同一 bankId 正在请求时，后来者直接等同一个 Promise，不会重复下载正文。
+     */
+    loadBank(bankId) {
+        const cacheKey = String(bankId);
+        const inflight = inflightBanks.get(cacheKey);
+        if (inflight) {
+            console.log('[BankLoader] 复用进行中的请求:', cacheKey);
+            return inflight;
+        }
+
+        let entry;
+        entry = this._loadBankOnce(bankId).finally(() => {
+            if (inflightBanks.get(cacheKey) === entry) inflightBanks.delete(cacheKey);
+        });
+        inflightBanks.set(cacheKey, entry);
+        return entry;
+    },
+
+    /**
+     * 真正的加载逻辑。
      * 注意：API 失败时返回 null，不读取 banks/*.json。
      *
      * 服务端已改成 no-store + ETag（改题立刻生效）：本页之前拉过同一个库时，
      * 带上 If-None-Match，内容没变就收 304（0 字节），直接复用内存里的整库数据。
      */
-    async loadBank(bankId) {
+    async _loadBankOnce(bankId) {
         const startTime = Date.now();
         const cacheKey = String(bankId);
         const cached = fullBankCache.get(cacheKey);
@@ -112,6 +138,11 @@ const BankLoader = {
             if (res.etag) bankEtags.set(cacheKey, res.etag);
             else bankEtags.delete(cacheKey);
             fullBankCache.set(cacheKey, bank);
+            console.log(
+                `[BankLoader] 已记录 ETag (${elapsed}ms):`,
+                bankId,
+                res.etag ? 'yes' : 'none'
+            );
 
             Storage.setBank(bank);
             return bank;
@@ -124,8 +155,25 @@ const BankLoader = {
 
     /**
      * 加载所有题库：只使用云端 API。
+     * 无参数调用并发去重：分析页/趋势页的自动初始化与路由可能同时触发，
+     * 只允许跑一轮（以前会并发跑 3 轮，白白多下 3.5 倍正文）。
      */
-    async loadAllBanks(preloadedList = null) {
+    loadAllBanks(preloadedList = null) {
+        if (Array.isArray(preloadedList)) return this._loadAllBanksOnce(preloadedList);
+        if (inflightAllBanks) {
+            console.log('[BankLoader] 复用进行中的全量加载');
+            return inflightAllBanks;
+        }
+
+        let entry;
+        entry = this._loadAllBanksOnce(null).finally(() => {
+            if (inflightAllBanks === entry) inflightAllBanks = null;
+        });
+        inflightAllBanks = entry;
+        return entry;
+    },
+
+    async _loadAllBanksOnce(preloadedList) {
         const startTime = Date.now();
 
         const list = Array.isArray(preloadedList) ? preloadedList : await this.loadBankList();

@@ -16,9 +16,35 @@ const Insights = {
         questionActivity: []
     },
 
+    // 并发去重：脚本自动初始化与 hash 路由可能几乎同时各调一次 init，
+    // 线上实测分析页因此并发跑了 3 轮 loadAllBanks、12 个 /api/bank/* 全量下载。
+    _pending: null,
+    _pendingPage: null,
+
+    /**
+     * 页面初始化（同一页并发只跑一轮；切页等前一轮结束后再跑）
+     */
     async init(pageType) {
+        const page = pageType || document.body.dataset.page || 'trend';
+
+        if (this._pending && this._pendingPage === page) return this._pending;
+        if (this._pending) await this._pending.catch(() => {});
+
+        let entry;
+        entry = this._runInit(page).finally(() => {
+            if (this._pending === entry) {
+                this._pending = null;
+                this._pendingPage = null;
+            }
+        });
+        this._pending = entry;
+        this._pendingPage = page;
+        return entry;
+    },
+
+    async _runInit(page) {
         Perf.init('数据洞察');
-        this.state.page = pageType || document.body.dataset.page || 'trend';
+        this.state.page = page;
         this.applySettings();
 
         Perf.mark('加载题库');
