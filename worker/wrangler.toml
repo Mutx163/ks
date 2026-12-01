@@ -8,3 +8,7 @@ account_id = "29384b90082af8364a4570c7da0b0549"
 binding = "DB"
 database_name = "ks-leaderboard"
 database_id = "75c85d08-7776-48b2-9840-0c6d462e80f8"
+
+# 每天 03:00 UTC 清理 90 天前的客户端日志与过期限流桶
+[triggers]
+crons = ["0 3 * * *"]

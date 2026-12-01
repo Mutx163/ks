@@ -19,6 +19,10 @@ import API_BASE from './apiBase.js';
 // 与 api.js 同源，避免日志上报单独写死一份地址（最容易在换环境时漏掉）
 const LOGS_URL = `${API_BASE}/api/logs`;
 
+// 第三方统计脚本被广告拦截是常态，不是业务故障。这类资源错误占了线上
+// 大部分 error 日志，全部上报只会把真正的错误埋掉，所以直接忽略。
+const IGNORED_RESOURCE_HOSTS = ['sdk.51.la', 'clarity.ms', 'static.cloudflareinsights.com'];
+
 const LogCollector = {
     /** 配置 */
     config: {
@@ -223,11 +227,14 @@ const LogCollector = {
                         event.target instanceof HTMLIFrameElement)
                 ) {
                     const el = event.target;
+                    const source = el.src || el.href || '';
+                    if (!/^https?:/i.test(source)) return;
+                    if (IGNORED_RESOURCE_HOSTS.some((host) => source.includes(host))) return;
                     self._addToBuffer({
                         level: 'error',
                         type: 'resource',
                         message: '资源加载失败: ' + (el.tagName || 'unknown'),
-                        source: el.src || el.href || '',
+                        source,
                         pageUrl: self._pageUrl,
                         ts: new Date().toISOString()
                     });
@@ -374,13 +381,18 @@ const LogCollector = {
 
         try {
             const payload = JSON.stringify({ logs: batch, deviceId: this._deviceId });
-            await fetch(LOGS_URL, {
+            const res = await fetch(LOGS_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: payload,
                 // 不关心的响应，fire-and-forget
                 keepalive: true
             });
+            // 服务端明确拒绝时不再回队重试：同一批反复失败只会挤掉新日志。
+            // 网络异常（catch）仍然回队，等下次网络恢复再发。
+            if (!res.ok) {
+                console.warn('[LogCollector] 日志上报被拒绝:', res.status);
+            }
         } catch {
             // 上报失败不产生新日志，直接放回缓冲区
             this._buffer = [...batch, ...this._buffer].slice(0, this.config.maxBufferSize);

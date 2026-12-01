@@ -1,0 +1,14 @@
+# Cloudflare Pages 响应头；EdgeOne 会忽略本文件。
+# 带内容哈希的资源可以永久缓存；HTML 必须每次回源，避免发布后最长 4 小时仍拿旧壳。
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/*.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

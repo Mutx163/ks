@@ -558,6 +558,29 @@ export default {
             console.error('Worker error:', e);
             return error('Internal Server Error', 500, origin);
         }
+    },
+
+    // 定时清理：客户端日志保留 90 天，过期限流桶直接删除。
+    // 由 wrangler.toml 的 [triggers] 每天触发，不占请求路径。
+    async scheduled(_event, env, ctx) {
+        ctx.waitUntil(
+            (async () => {
+                try {
+                    const cutoff = new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString();
+                    const [logs, limits] = await env.DB.batch([
+                        env.DB.prepare('DELETE FROM client_logs WHERE created_at < ?').bind(cutoff),
+                        env.DB.prepare('DELETE FROM rate_limits WHERE reset_at < ?').bind(
+                            Date.now()
+                        )
+                    ]);
+                    console.log(
+                        `[Cleanup] client_logs -${logs.meta?.changes ?? 0}, rate_limits -${limits.meta?.changes ?? 0}`
+                    );
+                } catch (e) {
+                    console.error('[Cleanup] 清理失败:', e.message);
+                }
+            })()
+        );
     }
 };
 
@@ -693,9 +716,8 @@ async function handleAdminSystemStatus(url, env, origin) {
         status.d1 = { ok: false, error: e.message };
     }
 
-    // Table counts
-    const tables = [];
-    for (const name of [
+    // 表计数：一次 batch 拿完，别为 8 张表串行 8 个 D1 往返
+    const tableNames = [
         'users',
         'devices',
         'stats',
@@ -704,37 +726,29 @@ async function handleAdminSystemStatus(url, env, origin) {
         'bank_history',
         'admin_operation_logs',
         'app_config'
-    ]) {
-        try {
-            const row = await env.DB.prepare(`SELECT COUNT(*) as cnt FROM ${name}`).first();
-            tables.push({ name, count: row?.cnt || 0 });
-        } catch {
-            tables.push({ name, count: -1 });
-        }
+    ];
+    let tables;
+    try {
+        const results = await env.DB.batch(
+            tableNames.map((name) => env.DB.prepare(`SELECT COUNT(*) as cnt FROM ${name}`))
+        );
+        tables = results.map((res, i) => ({
+            name: tableNames[i],
+            count: res.results?.[0]?.cnt ?? -1
+        }));
+    } catch {
+        tables = tableNames.map((name) => ({ name, count: -1 }));
     }
     status.tables = tables;
 
-    // Logs count
-    try {
-        const logsRow = await env.DB.prepare(
-            'SELECT COUNT(*) as cnt FROM admin_operation_logs'
-        ).first();
-        status.logs = { ok: true, count: logsRow?.cnt || 0 };
-    } catch {
-        status.logs = { ok: false };
-    }
-
-    // User/bank/announcement counts
-    try {
-        status.userCount =
-            (await env.DB.prepare('SELECT COUNT(*) as cnt FROM users').first())?.cnt || 0;
-        status.bankCount =
-            (await env.DB.prepare('SELECT COUNT(*) as cnt FROM banks').first())?.cnt || 0;
-        status.announcementCount =
-            (await env.DB.prepare('SELECT COUNT(*) as cnt FROM announcements').first())?.cnt || 0;
-    } catch {
-        /* 容错：解析失败时沿用默认值 */
-    }
+    const countOf = (name) => tables.find((t) => t.name === name)?.count ?? -1;
+    status.logs = {
+        ok: countOf('admin_operation_logs') >= 0,
+        count: Math.max(0, countOf('admin_operation_logs'))
+    };
+    status.userCount = Math.max(0, countOf('users'));
+    status.bankCount = Math.max(0, countOf('banks'));
+    status.announcementCount = Math.max(0, countOf('announcements'));
 
     status.workerVersion = 'v2';
     status.serverTime = new Date().toISOString();
@@ -3422,6 +3436,16 @@ async function handleLogs(request, env, origin) {
         }
         const logs = body.logs.slice(0, 50);
 
+        // IP 级限流：deviceId 是公开可伪造的，只按设备限流等于没限。
+        // 每 IP 每小时 60 批，封顶后 bumpRateLimit 不再写库，攻击流量不会放大。
+        const clientIp = getClientIp(request);
+        if (clientIp) {
+            const ipState = await bumpRateLimit(env, `logs:ip:${clientIp}`, 3600000, 60);
+            if (ipState?.capped) {
+                return json({ ok: true, dropped: logs.length }, 200, origin);
+            }
+        }
+
         // 速率限制检查
         const oneHourAgo = new Date(Date.now() - 3600000).toISOString();
         const recentLogs = await env.DB.prepare(
@@ -3450,6 +3474,8 @@ async function handleLogs(request, env, origin) {
 
         const insertBatch = [];
         const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+        // 早期日志条目没有 ua 字段，用请求头兜底，否则线上日志无法定位浏览器
+        const requestUa = text(request.headers.get('User-Agent') || '', 500);
         const int = (v) => {
             const n = Number(v);
             return Number.isFinite(n) ? Math.trunc(n) : 0;
@@ -3477,14 +3503,21 @@ async function handleLogs(request, env, origin) {
                     text(log.source, 500),
                     int(log.line),
                     int(log.col),
-                    text(log.ua, 500),
+                    text(log.ua, 500) || requestUa,
                     safeTs(log.ts)
                 )
             );
         }
 
         if (insertBatch.length > 0) {
-            await env.DB.batch(insertBatch);
+            try {
+                await env.DB.batch(insertBatch);
+            } catch (e) {
+                // 旧库可能仍带 client_logs -> devices 外键（新库已去掉）。
+                // 匿名日志不该以 500 阻塞客户端，直接确认丢弃，避免前端反复重试同一批。
+                console.error('[Logs] 写入失败，已丢弃本批:', e.message);
+                return json({ ok: true, received: 0, dropped: batch.length }, 200, origin);
+            }
         }
 
         return json(

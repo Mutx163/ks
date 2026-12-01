@@ -1,0 +1,28 @@
+name: Production Smoke
+
+on:
+    schedule:
+        # 每天 23:00 UTC（北京时间 07:00）
+        - cron: '0 23 * * *'
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    smoke:
+        runs-on: ubuntu-latest
+        steps:
+            - name: 首页可访问且带构建指纹
+              run: |
+                  set -euo pipefail
+                  html="$(curl -fsS --max-time 20 "https://ks.mutx.ccwu.cc/?smoke=$(date +%s)")"
+                  grep -q '/assets/index-' <<<"$html"
+                  echo "首页 OK，$(wc -c <<<"$html") 字节"
+
+            - name: 首屏聚合接口
+              run: |
+                  set -euo pipefail
+                  body="$(curl -fsS --max-time 20 -H 'Origin: https://ks.mutx.ccwu.cc' 'https://ks-api.mutx.ccwu.cc/api/bootstrap')"
+                  grep -q '"ok":true' <<<"$body"
+                  echo "API OK，$(wc -c <<<"$body") 字节"

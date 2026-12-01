@@ -118,8 +118,8 @@ CREATE TABLE IF NOT EXISTS client_logs (
     line INTEGER DEFAULT 0,              -- 错误行号
     col INTEGER DEFAULT 0,               -- 错误列号
     ua TEXT DEFAULT '',                  -- User-Agent（最长 500 字符）
-    created_at TEXT NOT NULL,            -- 日志时间 ISO
-    FOREIGN KEY (device_id) REFERENCES devices(device_id)
+    created_at TEXT NOT NULL             -- 日志时间 ISO
+    -- 不设 device_id 外键：日志是匿名遥测，未注册设备也要能上报（线上历史表本来就没有）
 );
 
 CREATE INDEX IF NOT EXISTS idx_client_logs_device ON client_logs (device_id, created_at DESC);
