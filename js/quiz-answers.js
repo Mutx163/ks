@@ -166,7 +166,7 @@ const Answers = {
     },
 
     submitEssay(questionId) {
-        const question = state.questions.find((q) => q.id === questionId);
+        const question = state.questions.find((q) => q.id == questionId);
         if (!question) return;
         Quiz.recordQuestionTime();
         state.answers[questionId] = { text: '' };
@@ -179,7 +179,7 @@ const Answers = {
     },
 
     selfMarkEssay(questionId, isCorrect) {
-        const question = state.questions.find((q) => q.id === questionId);
+        const question = state.questions.find((q) => q.id == questionId);
         if (!question) return;
         const previous = state.answers[questionId] || {};
         const answer = { text: previous.text || '', selfCorrect: isCorrect };
@@ -397,7 +397,7 @@ const Answers = {
     },
 
     async openAIAnalysis(questionId) {
-        const question = state.questions.find((q) => q.id === questionId);
+        const question = state.questions.find((q) => q.id == questionId);
         if (!question) return;
 
         await AIExplain.init();
