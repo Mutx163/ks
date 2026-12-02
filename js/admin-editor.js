@@ -6,13 +6,11 @@ import ImageUploader from './imageUploader.js';
 
 export function initEditor(Admin) {
     Admin.addQuestion = function (bankId) {
-        document.getElementById('modal-root').innerHTML = `
-            <div class="modal-mask" onclick="Admin.onMaskClick(event)">
-                <div class="qe-modal">
-                    <div class="qe-header"><h3>添加题目</h3><button class="close-btn" onclick="this.closest('.modal-mask').remove()">✕</button></div>
+        this.openDrawer(`
+                    <div class="qe-modal drawer-inner">
+                    <div class="qe-header"><h3>添加题目</h3><button class="close-btn" aria-label="关闭" onclick="this.closest('.modal-mask').remove()">✕</button></div>
                     ${this._editorHTML(bankId, null, true)}
-                </div>
-            </div>`;
+                    </div>`, '添加题目');
         this._preview();
     };
 
@@ -25,13 +23,11 @@ export function initEditor(Admin) {
             Utils.showToast('题目不存在', 'error');
             return;
         }
-        document.getElementById('modal-root').innerHTML = `
-            <div class="modal-mask" onclick="Admin.onMaskClick(event)">
-                <div class="qe-modal">
-                    <div class="qe-header"><h3>编辑题目 #${qid}</h3><button class="close-btn" onclick="this.closest('.modal-mask').remove()">✕</button></div>
+        this.openDrawer(`
+                    <div class="qe-modal drawer-inner">
+                    <div class="qe-header"><h3>编辑题目 #${qid}</h3><button class="close-btn" aria-label="关闭" onclick="this.closest('.modal-mask').remove()">✕</button></div>
                     ${this._editorHTML(bankId, q, false)}
-                </div>
-            </div>`;
+                    </div>`, `编辑题目 #${qid}`);
         this._preview();
     };
 

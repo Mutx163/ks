@@ -140,6 +140,24 @@ const Admin = {
         mask.remove();
     },
 
+    /**
+     * 右侧抽屉（题目编辑、用户详情）。挂在 #drawer-root，位于 #modal-root 之后：
+     * 弹窗层级更高，可叠在抽屉之上；querySelector('.modal-mask') 优先命中弹窗。
+     */
+    openDrawer(innerHTML, label = '') {
+        const root = document.getElementById('drawer-root');
+        root.innerHTML = `
+            <div class="modal-mask drawer-mask" onclick="Admin.onMaskClick(event)">
+                <aside class="drawer-panel" role="dialog" aria-modal="true" aria-label="${Utils.escapeHtml(label)}">${innerHTML}</aside>
+            </div>`;
+        return root.querySelector('.drawer-panel');
+    },
+
+    closeDrawer() {
+        const root = document.getElementById('drawer-root');
+        if (root) root.innerHTML = '';
+    },
+
     bindTabKeyboard() {
         const tabsContainer = document.getElementById('tabs');
         if (!tabsContainer || tabsContainer._kbBound) return;
@@ -318,6 +336,10 @@ const Admin = {
                 if (mask) {
                     const cancelBtn = mask.querySelector('[id$="-cancel"]');
                     if (cancelBtn) cancelBtn.click();
+                    else if (mask.classList.contains('drawer-mask')) {
+                        if (location.hash.startsWith('#/users/')) this.closeUserDetail();
+                        else this.closeDrawer();
+                    }
                 }
             }
         });
@@ -391,6 +413,8 @@ const Admin = {
             .split('/')
             .filter(Boolean);
         const main = parts[0] || fallback;
+        // 离开用户详情或题库编辑所在页面时，关闭残留抽屉
+        if (!(main === 'users' && parts[1])) this.closeDrawer();
         if (main === 'users' && parts[1]) {
             this.activateTab('users');
             await this._ensureModule('users');

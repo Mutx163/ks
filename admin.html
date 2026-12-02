@@ -117,6 +117,7 @@
                 >
                     总览
                 </div>
+                <div class="tab-group" role="presentation">用户</div>
                 <div
                     class="tab"
                     id="tab-users"
@@ -130,17 +131,6 @@
                 </div>
                 <div
                     class="tab"
-                    id="tab-banks"
-                    role="tab"
-                    aria-selected="false"
-                    tabindex="-1"
-                    data-tab="banks"
-                    onclick="Admin.switchTab('banks')"
-                >
-                    题库管理
-                </div>
-                <div
-                    class="tab"
                     id="tab-activity"
                     role="tab"
                     aria-selected="false"
@@ -149,6 +139,18 @@
                     onclick="Admin.switchTab('activity')"
                 >
                     活跃记录
+                </div>
+                <div class="tab-group" role="presentation">内容</div>
+                <div
+                    class="tab"
+                    id="tab-banks"
+                    role="tab"
+                    aria-selected="false"
+                    tabindex="-1"
+                    data-tab="banks"
+                    onclick="Admin.switchTab('banks')"
+                >
+                    题库管理
                 </div>
                 <div
                     class="tab"
@@ -161,6 +163,18 @@
                 >
                     公告管理
                 </div>
+                <div
+                    class="tab"
+                    id="tab-seasons"
+                    role="tab"
+                    aria-selected="false"
+                    tabindex="-1"
+                    data-tab="seasons"
+                    onclick="Admin.switchTab('seasons')"
+                >
+                    赛季管理
+                </div>
+                <div class="tab-group" role="presentation">运维</div>
                 <div
                     class="tab"
                     id="tab-ai"
@@ -204,17 +218,6 @@
                     onclick="Admin.switchTab('status')"
                 >
                     系统状态
-                </div>
-                <div
-                    class="tab"
-                    id="tab-seasons"
-                    role="tab"
-                    aria-selected="false"
-                    tabindex="-1"
-                    data-tab="seasons"
-                    onclick="Admin.switchTab('seasons')"
-                >
-                    赛季管理
                 </div>
             </div>
 
@@ -274,6 +277,7 @@
 
         <!-- 弹窗挂载点 -->
         <div id="modal-root"></div>
+        <div id="drawer-root"></div>
 
         <script type="module" src="js/admin.js"></script>
         <script>

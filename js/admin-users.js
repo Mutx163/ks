@@ -83,7 +83,7 @@ export function initUsers(Admin) {
                     <table>
                         <thead><tr>
 <th><input type="checkbox" ${allOnPageSelected ? 'checked' : ''} onchange="Admin.toggleUsersOnPage(this.checked)" title="全选/取消本页"></th>
-<th>同步码</th><th>姓名</th><th>角色</th><th>设备</th><th>答题</th><th>正确率</th><th>时长</th><th>注册</th><th>状态</th><th>操作</th>
+<th>同步码</th><th>姓名</th><th>角色</th><th class="col-opt">设备</th><th class="col-opt">答题</th><th class="col-opt">正确率</th><th class="col-opt">时长</th><th class="col-opt">注册</th><th>状态</th><th>操作</th>
 </tr></thead>
                         <tbody>${pageList.length ? pageList.map((u) => this._userRow(u, myId, this.selectedUsers.has(u.id))).join('') : `<tr><td colspan="11">${this.emptyState({ title: '没有匹配用户', desc: '请调整搜索词或筛选条件。' })}</td></tr>`}</tbody>
                     </table>
@@ -92,7 +92,7 @@ export function initUsers(Admin) {
             ${
                 this.selectedUsers.size > 0
                     ? `
-            <div class="toolbar" style="margin-top:8px;background:var(--admin-primary-weak);border:1px solid var(--admin-primary-border);border-radius:8px;padding:10px 14px">
+            <div class="bulk-bar" role="region" aria-label="批量操作">
                 <div class="toolbar-group" style="flex:1">
                     <span class="status-pill info">已选 ${this.selectedUsers.size} 人</span>
                 </div>
@@ -134,11 +134,11 @@ export function initUsers(Admin) {
             <td><span class="code">${u.id}</span></td>
             <td><strong>${n}</strong></td>
             <td>${role}</td>
-            <td>${u.device_count}</td>
-            <td><b>${u.total_answered}</b></td>
-            <td><div class="acc-bar"><span>${acc}%</span><div class="bar"><div class="fill" style="width:${acc}%;background:${c}"></div></div></div></td>
-            <td>${this.fmtDur(u.total_duration)}</td>
-            <td>${Admin.fmtDate(u.created_at) || '-'}</td>
+            <td class="col-opt">${u.device_count}</td>
+            <td class="col-opt"><b>${u.total_answered}</b></td>
+            <td class="col-opt"><div class="acc-bar"><span>${acc}%</span><div class="bar"><div class="fill" style="width:${acc}%;background:${c}"></div></div></div></td>
+            <td class="col-opt">${this.fmtDur(u.total_duration)}</td>
+            <td class="col-opt">${Admin.fmtDate(u.created_at) || '-'}</td>
             <td>${this.statusPill(!u.banned, { enabled: '正常', disabled: '封禁' })}</td>
             <td style="white-space:nowrap" onclick="event.stopPropagation()">
                 ${u.id !== myId ? `<button class="abtn ${u.banned ? '' : 'warn'}" onclick="Admin.banUser('${jsu}','${jsn}',${u.banned ? 0 : 1})">${u.banned ? '解封' : '封禁'}</button>` : ''}
@@ -231,8 +231,8 @@ export function initUsers(Admin) {
                 return;
             }
         }
-        const el = document.getElementById('sec-users');
-        el.innerHTML = '<div class="loading">加载中...</div>';
+        if (!document.getElementById('search-input')) this.renderUsers();
+        const el = this.openDrawer('<div class="loading">加载中...</div>', '用户详情');
 
         try {
             const d = await this.get(`/api/admin/user-detail/${uid}`);
@@ -260,7 +260,7 @@ export function initUsers(Admin) {
                     description: `同步码 ${u.id} · ${u.banned ? '当前已封禁' : '当前状态正常'}`,
                     crumbs: ['管理后台', '用户管理', u.initials || uid],
                     actions:
-                        '<button class="abtn" onclick="Admin.switchTab(&quot;users&quot;)">返回用户列表</button>'
+                        '<button class="abtn" onclick="Admin.closeUserDetail()">关闭</button>'
                 })}
                 <div class="card">
                     <div class="card-header">
@@ -357,10 +357,15 @@ export function initUsers(Admin) {
             `;
         } catch (e) {
             el.innerHTML = `
-                ${this.pageHeader({ title: '用户详情', description: '用户详情加载失败。', crumbs: ['管理后台', '用户管理'], actions: '<button class="abtn" onclick="Admin.switchTab(&quot;users&quot;)">返回用户列表</button>' })}
+                ${this.pageHeader({ title: '用户详情', description: '用户详情加载失败。', crumbs: ['管理后台', '用户管理'], actions: '<button class="abtn" onclick="Admin.closeUserDetail()">关闭</button>' })}
                 ${this.emptyState({ title: '加载失败', desc: e.message })}
             `;
         }
+    };
+
+    Admin.closeUserDetail = function () {
+        this.closeDrawer();
+        this.navigate('#/users');
     };
 
     // ==================== 弹窗操作 ====================
