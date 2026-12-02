@@ -259,8 +259,7 @@ export function initUsers(Admin) {
                     title: `${u.initials} 的用户详情`,
                     description: `同步码 ${u.id} · ${u.banned ? '当前已封禁' : '当前状态正常'}`,
                     crumbs: ['管理后台', '用户管理', u.initials || uid],
-                    actions:
-                        '<button class="abtn" onclick="Admin.closeUserDetail()">关闭</button>'
+                    actions: '<button class="abtn" onclick="Admin.closeUserDetail()">关闭</button>'
                 })}
                 <div class="card">
                     <div class="card-header">
